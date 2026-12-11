@@ -1,0 +1,18 @@
+"use client";
+import {useEffect,useState,useRef} from "react";
+import Scanner from "@/components/Scanner";
+const locations = ["Pharmacy", "Patient", "PM", "Suite", "Returned to Vendor", "On-Call Bag"];
+export default function PumpMovement(){
+ const [records,setRecords]=useState<any[]>([]), [products,setProducts]=useState<any[]>([]);
+ const [pumpId,setPumpId]=useState(""), [productId,setProductId]=useState(""), [ndc,setNdc]=useState(""), [location,setLocation]=useState(""), [notes,setNotes]=useState(""), [recordedBy,setRecordedBy]=useState("");
+ const [error,setError]=useState(""), [status,setStatus]=useState(""), [busy,setBusy]=useState(false), [ready,setReady]=useState(false);
+ const locked=useRef(false); const rowsRef=useRef<any[]>([]);
+ async function load(){setReady(false); try{const res=await fetch("/api/pumps",{cache:"no-store"});const d=await res.json();if(!res.ok)throw new Error(d.error);setRecords(d.records);rowsRef.current=d.records;setProducts(d.products);setReady(true);}catch(e:any){setError(e.message);}}
+ useEffect(()=>{void load();},[]);
+ function selectPump(value:string){if(locked.current)return;locked.current=true;setPumpId(value);const f=rowsRef.current.find(r=>r.fields["Pump ID"]===value)?.fields;setProductId(f?.Product?.[0]||"");setNdc(f?.["NDC"]||"");setLocation("");setNotes("");setStatus("");setError("");}
+ function reset(){setPumpId("");setProductId("");setNdc("");setLocation("");setNotes("");locked.current=false;}
+ async function save(){setBusy(true);setError("");setStatus("");try{const res=await fetch("/api/pumps",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pumpId,productId,ndc,location,notes,recordedBy})});const d=await res.json();if(!res.ok)throw new Error(d.error);setStatus("Pump movement recorded.");reset();await load();}catch(e:any){setError(e.message);}finally{setBusy(false);}}
+ function name(id:string){return products.find(p=>p.id===id)?.fields["Product Name"]||id||"Unknown product";}
+ return <>{error&&<div className="card error">{error}</div>}{status&&<div className="card success">{status}</div>}{ready&&!pumpId&&!busy&&<Scanner onScan={selectPump}/>}<div className="card"><h2>Record pump movement</h2><label>Pump ID / serial number</label><input value={pumpId} readOnly={!!pumpId} placeholder="Scan unique ID or enter below"/><ManualEntry disabled={!!pumpId||busy||!ready} onSelect={selectPump}/><fieldset disabled={busy||!ready||!pumpId}><label>Product Name</label><select value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Select pump product</option>{products.map(p=><option key={p.id} value={p.id}>{p.fields["Product Name"]||p.id}</option>)}</select><label>Detected NDC (editable)</label><input value={ndc} onChange={e=>setNdc(e.target.value)}/><label>Location</label><select value={location} onChange={e=>setLocation(e.target.value)}><option value="">Select location</option>{locations.map(l=><option key={l}>{l}</option>)}</select><label>Notes</label><textarea value={notes} onChange={e=>setNotes(e.target.value)}/><label>Recorded By</label><input value={recordedBy} onChange={e=>setRecordedBy(e.target.value)}/><button disabled={!pumpId||!productId||!location||!recordedBy.trim()} onClick={save}>Save pump movement</button></fieldset><button disabled={busy} onClick={reset}>Clear / next pump</button></div></>;
+}
+function ManualEntry({disabled,onSelect}:{disabled:boolean,onSelect:(s:string)=>void}){const [value,setValue]=useState("");return <div className="row"><input disabled={disabled} value={value} onChange={e=>setValue(e.target.value)} placeholder="Enter asset ID manually"/><button disabled={disabled||!value.trim()} onClick={()=>{onSelect(value.trim());setValue("");}}>Load pump</button></div>;}
